@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
-   LastUpgradeVersion = "1010"
+   LastUpgradeVersion = "2630"
    version = "1.3">
    <BuildAction
       parallelizeBuildables = "YES"
@@ -14,9 +14,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "BB4122A225BF7C77005CC27B"
+               BlueprintIdentifier = "A42700000000000000000051"
                BuildableName = "ScreenSaverOF.saver"
-               BlueprintName = "ScreenSaverOF"
+               BlueprintName = "Saver"
                ReferencedContainer = "container:ScreenSaverOF.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -45,9 +45,9 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "BB4122A225BF7C77005CC27B"
+            BlueprintIdentifier = "A42700000000000000000051"
             BuildableName = "ScreenSaverOF.saver"
-            BlueprintName = "ScreenSaverOF"
+            BlueprintName = "Saver"
             ReferencedContainer = "container:ScreenSaverOF.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
@@ -63,9 +63,9 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "BB4122A225BF7C77005CC27B"
+            BlueprintIdentifier = "A42700000000000000000051"
             BuildableName = "ScreenSaverOF.saver"
-            BlueprintName = "ScreenSaverOF"
+            BlueprintName = "Saver"
             ReferencedContainer = "container:ScreenSaverOF.xcodeproj">
          </BuildableReference>
       </MacroExpansion>

@@ -7,33 +7,19 @@
 //
 
 #pragma once
-#include "ofMain.h"
+
+#include "ofBaseApp.h"
+#include "ofRectangle.h"
 #include "ofxScreenSaverWindow.h"
 
-#if defined(__OBJC__)
-#import <Cocoa/Cocoa.h>
-#else
-typedef void* id;
-#endif
-
-
-class ofxScreenSaverApp : public ofBaseApp{
-
+class ofxScreenSaverApp : public ofBaseApp {
 public:
+	// Called before rendering, including when Options opens first. Register values only.
+	virtual void setupParameters() {}
+	virtual void supplyWindowSettings(ofxScreenSaverWindowSettings &, bool) {}
+	virtual void viewCreated(bool, const ofRectangle &, float) {}
+	virtual bool hasConfigureSheet() { return true; }
 
-	//if you implement an ofxScreenSaverApp, you must be able to provide valid settings for your window
-	void supplyWindowSettings(ofxScreenSaverWindowSettings & set, bool isPreviewWindow);
-
-	//you get notified when the view is up, with some info about it
-	void viewCreated(bool isPreviewWindow, const ofRectangle & r, float uiscale);
-
-	virtual bool hasConfigureSheet(){return true;};
-
-	//the user changed some settings, you should apply changes by re-querying your params with GET_SSAVER_PARAM()
-	//and reacting accordingly
-	void reloadSSaverSettings();
-
-protected:
-
+	// Called after setup and after saving Options, with this sketch's OpenGL context current.
+	virtual void reloadSSaverSettings() {}
 };
-

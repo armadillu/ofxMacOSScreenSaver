@@ -10,12 +10,6 @@
 #include "ofMain.h"
 
 
-#if defined(__OBJC__)
-#import <Cocoa/Cocoa.h>
-#else
-typedef void* id;
-#endif
-
 #define SSP_JSON_VALUE_KEY "val"
 #define GET_SSAVER_PARAM(a) 						ofxScreenSaverParameters::get().getParam(a)["val"]
 #define DOES_SSAVER_PARAM_EXIST(a) 				ofxScreenSaverParameters::get().paramExists(a)
@@ -29,7 +23,7 @@ class ofxScreenSaverParameters{
 public:
 
 	struct Parameter{
-		id uiWidget = nil;
+		ofJson defaultValue;
 		long tag = 0;
 		ofJson parameter; //here im being lazy and using an ofJson object as a wildcard container to easily store an int, float, bool or string.
 	};
@@ -68,11 +62,11 @@ public:
 		}
 		if(it == paramsByID.end() && it2 == paramsByName.end()){
 			ofLogNotice("ofxScreenSaverParameters") << "Added " << getParamTypeName(type) << " Parameter '" << name << "' with tag " << tag << " and value '" << value << "'";
-			Parameter * p = new Parameter();
-			p->parameter[SSP_JSON_VALUE_KEY] = value;
-			p->tag = tag;
-			paramsByID[tag] = p;
-			paramsByName[name] = p;
+			auto & param = paramsByName[name];
+			param.defaultValue = value;
+			param.parameter[SSP_JSON_VALUE_KEY] = value;
+			param.tag = tag;
+			paramsByID[tag] = &param;
 			return true;
 		}else{
 			ofLogError("ofxScreenSaverParameters") << "Can't add param! Already have one with that tag or name! '" << name << "' tag: " << tag;
@@ -108,8 +102,7 @@ public:
 	ofJson& getParam(const string & paramName){
 		auto it = paramsByName.find(paramName);
 		if(it != paramsByName.end()){
-			Parameter * p = it->second;
-			return p->parameter;
+			return it->second.parameter;
 		}else{
 			ofLogError("ofxScreenSaverParameters") << "can't getParameter with Name '" << paramName << "' it does not exist!";
 		}
@@ -134,8 +127,7 @@ public:
 	void updateParameter(const string & paramName, T value){
 		auto it = paramsByName.find(paramName);
 		if(it != paramsByName.end()){
-			Parameter * p = it->second;
-			p->parameter[SSP_JSON_VALUE_KEY] = value;
+			it->second.parameter[SSP_JSON_VALUE_KEY] = value;
 		}else{
 			ofLogError("ofxScreenSaverParameters") << "can't updateParameter named '" << paramName << "' it does not exist!";
 		}
@@ -143,27 +135,16 @@ public:
 
 	/////////////////////////////////////////////////////////////////////////////////////////////
 
-	void setParamWidgets(std::map<long,id> & allGui){
-		ofLogNotice("ofxScreenSaverParameters") << "setParamWidgets()";
-		for(auto & it : allGui){
-			long tag = it.first;
-			auto it2 = paramsByID.find(tag);
-			if(it2 != paramsByID.end()){
-				Parameter * p = it2->second;
-				p->uiWidget = it.second;
-				ofLogNotice("ofxScreenSaverParameters") << "Binding GUI for item with tag " << tag;
-			}else{
-				ofLogError("ofxScreenSaverParameters") << "cant find existing param for tag " << tag;
-			}
-		}
+	std::map<string, Parameter *> getAllParams() {
+		std::map<string, Parameter *> result;
+		for (auto & [name, param] : paramsByName) result[name] = &param;
+		return result;
 	}
-
-	std::map<string, ofxScreenSaverParameters::Parameter*> getAllParams(){return paramsByName;}
 
 protected:
 
 	std::map<long, Parameter*> paramsByID; //indexed by tag
-	std::map<string, Parameter*> paramsByName; //indexed by name
+	std::map<string, Parameter> paramsByName; //indexed by name
 
 };
 

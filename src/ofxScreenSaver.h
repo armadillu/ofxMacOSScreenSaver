@@ -14,6 +14,7 @@
 #import <ScreenSaver/ScreenSaver.h>
 
 class ofApp;
+class ofMainLoop;
 
 @interface SCREENSAVER_MAIN_CLASS : ScreenSaverView {
 
@@ -22,20 +23,13 @@ class ofApp;
 	IBOutlet NSButton* retinaButton;
 	IBOutlet NSButton* multiMonitorButton;
 
-	BOOL bUseMultiScreen; //from defaults, draw on all screens or only on main?
-	BOOL wantsRetina; //from defaults, user can change this- does the ss use retina if available?
-
-    BOOL preview;
-    BOOL bMainFrame; //main monitor
-	BOOL isDisabledMonitor;
-	int thisInstance;
-
+	BOOL bUseMultiScreen;
+	BOOL wantsRetina;
+	BOOL setupFailed;
+	std::shared_ptr<ofMainLoop> loop;
 	std::shared_ptr<ofxScreenSaverWindow> win;
 	std::shared_ptr<ofApp> app;
-	
-
-    NSRect bounds;
-	float lastOfFramerate;
+	of::filesystem::path dataPath;
 }
 
 
@@ -55,12 +49,3 @@ class ofApp;
 - (IBAction)cancelClick:(id)sender;
 
 @end
-
-
-
-
-
-
-
-
-

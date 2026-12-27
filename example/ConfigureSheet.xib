@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="14460.31" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none">
+    <dependencies>
+        <deployment identifier="macosx" />
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="14460.31" />
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0" />
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="SCREENSAVER_MAIN_CLASS">
+            <connections>
+                <outlet property="configSheet" destination="13" id="outlet-optionsSheet" />
+                <outlet property="multiMonitorButton" destination="dLN-Zi-ltm" id="outlet-allDisplaysCheckbox" />
+            </connections>
+        </customObject>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder" />
+        <customObject id="-3" userLabel="Application" customClass="NSObject" />
+        <window allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" releasedWhenClosed="NO" visibleAtLaunch="NO" animationBehavior="default" id="13" userLabel="Panel" customClass="NSPanel" title="Screen Saver Options">
+            <windowStyleMask key="styleMask" titled="YES" />
+            <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES" />
+            <rect key="contentRect" x="220" y="283" width="350" height="166" />
+            <rect key="screenRect" x="0.0" y="0.0" width="1680" height="1028" />
+            <value key="minSize" type="size" width="213" height="107" />
+            <view key="contentView" id="18">
+                <rect key="frame" x="0.0" y="0.0" width="350" height="166" />
+                <autoresizingMask key="autoresizingMask" />
+                <subviews>
+                    <button verticalHuggingPriority="750" tag="1000" id="dLN-Zi-ltm">
+                        <rect key="frame" x="19" y="53" width="220" height="22" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <buttonCell key="cell" type="check" title="Show on all displays" bezelStyle="regularSquare" imagePosition="left" state="on" inset="2" id="FLM-lo-aOK">
+                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES" />
+                            <font key="font" metaFont="system" />
+                        </buttonCell>
+                    </button>
+                    <button verticalHuggingPriority="750" tag="1003" id="8">
+                        <rect key="frame" x="252" y="11" width="84" height="32" />
+                        <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMaxY="YES" />
+                        <buttonCell key="cell" type="push" title="OK" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="42">
+                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES" />
+                            <font key="font" metaFont="system" />
+                            <string key="keyEquivalent" base64-UTF8="YES">
+DQ
+</string>
+                        </buttonCell>
+                        <connections>
+                            <action selector="okClick:" target="-2" id="8id-Lf-72h" />
+                        </connections>
+                    </button>
+                    <button verticalHuggingPriority="750" tag="1002" id="9">
+                        <rect key="frame" x="166" y="11" width="84" height="32" />
+                        <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMaxY="YES" />
+                        <buttonCell key="cell" type="push" title="Cancel" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="43">
+                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES" />
+                            <font key="font" metaFont="system" />
+                            <string key="keyEquivalent" base64-UTF8="YES">
+Gw
+</string>
+                        </buttonCell>
+                        <connections>
+                            <action selector="cancelClick:" target="-2" id="fOj-0G-9UP" />
+                        </connections>
+                    </button>
+                    <textField id="label-1" horizontalHuggingPriority="251" verticalHuggingPriority="750">
+                        <rect key="frame" x="20" y="125" width="160" height="19" />
+                        <autoresizingMask key="autoresizingMask" />
+                        <textFieldCell key="cell" id="label-cell-1" title="Animation speed" lineBreakMode="clipping">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </textFieldCell>
+                    </textField>
+                    <popUpButton verticalHuggingPriority="750" tag="1" id="gTe-6O-iCR">
+                        <rect key="frame" x="196" y="120" width="135" height="27" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <popUpButtonCell key="cell" type="push" bezelStyle="rounded" alignment="left" state="on" borderStyle="borderAndBezel" inset="2" id="dyg-e9-mjP">
+                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES" />
+                            <font key="font" metaFont="menu" />
+                            <menu key="menu" id="buG-Kg-1VR">
+                                <items>
+                                    <menuItem title="50%" tag="50" id="gTe-6O-iCR-50" />
+                                    <menuItem title="100%" tag="100" id="gTe-6O-iCR-100" />
+                                    <menuItem title="150%" tag="150" id="gTe-6O-iCR-150" />
+                                    <menuItem title="200%" tag="200" id="gTe-6O-iCR-200" />
+                                </items>
+                            </menu>
+                        </popUpButtonCell>
+                        <userDefinedRuntimeAttributes>
+                            <userDefinedRuntimeAttribute type="string" keyPath="accessibilityLabel" value="Animation speed" />
+                        </userDefinedRuntimeAttributes>
+                    </popUpButton>
+                    <textField id="label-2" horizontalHuggingPriority="251" verticalHuggingPriority="750">
+                        <rect key="frame" x="20" y="92" width="160" height="19" />
+                        <autoresizingMask key="autoresizingMask" />
+                        <textFieldCell key="cell" id="label-cell-2" title="Image size" lineBreakMode="clipping">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </textFieldCell>
+                    </textField>
+                    <popUpButton verticalHuggingPriority="750" tag="2" id="size-menu">
+                        <rect key="frame" x="196" y="87" width="135" height="27" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <popUpButtonCell key="cell" type="push" bezelStyle="rounded" alignment="left" state="on" borderStyle="borderAndBezel" inset="2" id="size-dyg-e9-mjP">
+                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES" />
+                            <font key="font" metaFont="menu" />
+                            <menu key="menu" id="size-buG-Kg-1VR">
+                                <items>
+                                    <menuItem title="20%" tag="20" id="size-menu-20" />
+                                    <menuItem title="35%" tag="35" id="size-menu-35" />
+                                    <menuItem title="50%" tag="50" id="size-menu-50" />
+                                </items>
+                            </menu>
+                        </popUpButtonCell>
+                        <userDefinedRuntimeAttributes>
+                            <userDefinedRuntimeAttribute type="string" keyPath="accessibilityLabel" value="Image size" />
+                        </userDefinedRuntimeAttributes>
+                    </popUpButton>
+                </subviews>
+            </view>
+            <point key="canvasLocation" x="139" y="120.5" />
+        </window>
+    </objects>
+</document>

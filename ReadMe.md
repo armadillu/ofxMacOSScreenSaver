@@ -1,73 +1,149 @@
 # ofxMacOSScreenSaver
 
-Easily turn any OF project into an OSX screen saver.  
+Build a macOS `.saver` bundle from an openFrameworks sketch. The addon uses AppKit's public ScreenSaver framework and openFrameworks' OpenGL renderers. Each active display has its own sketch, frame callbacks, and OpenGL context.
 
-This is a horrible Frankenstein mess that started from code scavanged from OF forums & Nick Hardeman's blog posts. OF changed a lot from then, so I am having to rewrite most of it.
+The current development baseline is Xcode 16 or newer, openFrameworks 0.12.1, and macOS 12 or newer. In a standard openFrameworks installation, place this addon under `addons/` and open `example/ScreenSaverOF.xcodeproj`. Build the `ScreenSaverOF` scheme. The example uses the prebuilt openFrameworks Debug or Release library for the selected configuration. In the OF_uricat checkout, `Projects/ScreenSaverOF` is the reference project. It contains a desktop preview, a Saver target, the editable `Saver/ConfigureSheet.xib`, and an AppKit smoke test.
 
-So far I have multi-screen and retina support working, but it needs a proper interface for easy integration.
+## Convert an existing openFrameworks project
 
-Note that this is not currently setup to place your project inside the OpenFrameworks/apps folder, but outside the OpenFrameworks folder. All the magic happens in the `ScreenSaverOF.xcconfig` file.
+You will end up with two products that share the sketch. The desktop target still builds an `.app`. A separate **Saver** target builds a `.saver` that macOS loads and animates.
 
-Also very important steps in the Xcode Project "Build Phases".
+### 1. Build the desktop project and record its dependencies
 
-When testing / developing, it is useful to launch SystemPreferences from the command line using a Terminal app to get console output:
+Run the desktop sketch first. Note its OpenGL version from `main.cpp`, the addons it compiles, the libraries and frameworks it links, and the directories it expects under `bin/data`. Use these when configuring the Saver target. Build the openFrameworks library for the configuration and architecture you will use. From the openFrameworks root, for a Release saver:
 
-```
-$ /Applications/System\ Preferences.app/Contents/MacOS/System\ Preferences; 
-```
-
-Also if you run on an old enough version of MacOS you can still run [SaverLab](https://www.macintoshrepository.org/16641-saverlab) which makes the quick iteration process less painful. It seems it's no longer being developed but maybe theres a fork somewhere running on newer systems.
-
-Very much a WIP!
-
-# Distribution 
-
-For the ssaver to run on other computers on recent versions of Mac OS, you will need to codesign and notarize it. This [guide](http://www.cannonade.net/blog.php?id=1872) worked fine for me.
-
-## Forum discussions
-* http://forum.openframeworks.cc/t/screen-saver/1709
-* http://forum.openframeworks.cc/t/arnold-screen-saver/9271
-
-## Related notes
-* http://nickhardeman.com/506/stand-alone-application-in-openframeworks/
-
-
-##LICENSE
-ofxMacOSScreenSaver is made available under the [MIT](http://opensource.org/licenses/MIT) license.
-
-
-## Notes 
-To turn a "normal" OF Xcode project to turn it into a ScreenSaver project:
-
-* Before opening project in xcode, manually edit the project.pbxprj inside your *.xcodeproj file with a text editor.  
-Search for "productType" and replace "com.apple.product-type.application" with "com.apple.product-type.bundle".
-* Project Target > Build Settings: change "WRAPPER_EXTENSION" from "app" to "saver"
-* Make sure the info.plist file contains:
-  * "Principal Class" : ${SCREEN_SAVER_PRINCIPAL_CLASS}
-  * Bundle OS Type Code: "BNDL"
-  * Bundle Identifier: $(PRODUCT_BUNDLE_IDENTIFIER)
-* Make sure the info.plist does NOT contain any "privacy" entries (allow camera & mic access)
-* Remove src for main.cpp
-* Make sure your project settings set CLANG_ENABLE_MODULES "(Enable Modules (C and Objective-C)" to NO
-
-* Make sure PreProcessor Macros are in effect (delete override)
-* Edit "Compile OF" Run Script to look like this
-
-```
-# Note that this builds OF with NO FMOD to avoid dylibs.
-# Note that this means your ScreenSaver can't play sounds through ofSound
-xcodebuild -project "${OF_PATH}/libs/openFrameworksCompiled/project/osx/openFrameworksLib.xcodeproj" -target openFrameworks -configuration "Release" OTHER_CFLAGS="-DUSE_FMOD=false" OTHER_CPLUSPLUSFLAGS="-DUSE_FMOD=false" 
-
-```
-* Add a new "Copy Bundle Resources" build phase, and make sure it includes the "ConfigureSheet.nib" file.
-* Remove the existing "Run Script" build phase that handles codesign, fmod, etc.
-* Add a new "Run Script" build phase, paste this:
-
-```
-mkdir -p "$TARGET_BUILD_DIR/$PRODUCT_NAME.saver/Contents/Resources/"
-# Copy bin/data into App/Resources
-rsync -avz --exclude='.DS_Store' "${SRCROOT}/bin/data/" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/data/"
-
+```sh
+xcodebuild -project libs/openFrameworksCompiled/project/osx/openFrameworksLib.xcodeproj \
+  -target openFrameworks -configuration Release
 ```
 
-*Note that you can also just add a new target choosing "screen saver" to your existing standard OF project, just apply these steps will apply to this new target.*
+Build the Debug configuration too if you plan to build a Debug saver. A convenient first check is to open [the addon example](example/ScreenSaverOF.xcodeproj) and build its **ScreenSaverOF** scheme. In OF_uricat, build **Saver** in `Projects/ScreenSaverOF` instead. The two examples use different relative paths to openFrameworks.
+
+### 2. Add a screen saver target
+
+1. Open the existing project's `.xcodeproj`. Choose **File → New → Target**, then choose **macOS → Other → Screen Saver** and name the target **Saver**. A **macOS → Bundle** target with the settings below also works. If Xcode added a sample view class, clear its Saver target membership. The addon's Objective-C++ view supplies the principal class.
+2. Copy [the example Info.plist](example/Info.plist) into your project as `Saver/Info.plist`. In the **Saver** target's Build Settings, set the following for both Debug and Release.
+
+   | Build setting | Value |
+   | --- | --- |
+   | Product Name | The name you want to see in Finder and System Settings |
+   | Product Bundle Identifier | A unique reverse-DNS identifier, such as `com.example.FlowSaver` |
+   | Wrapper Extension | `saver` |
+   | Info.plist File | `Saver/Info.plist` |
+   | Generate Info.plist File | `NO`, so the target uses the supplied file |
+   | Objective-C Automatic Reference Counting | `YES` |
+   | Code Signing Style | Manual for this local build |
+   | Code Signing Identity | `-` for an ad-hoc development build |
+
+3. Add these settings to the Saver target's `.xcconfig`, or set the equivalent values in Build Settings. In the copied plist, the `NSPrincipalClass` entry expands to this class name and `CFBundlePackageType` is `BNDL`.
+
+   ```xcconfig
+   SCREEN_SAVER_PRINCIPAL_CLASS = OFSaver_$(PRODUCT_BUNDLE_IDENTIFIER:c99extidentifier)
+   GCC_PREPROCESSOR_DEFINITIONS = $(inherited) OF_SCREEN_SAVER SCREENSAVER_MAIN_CLASS=$(SCREEN_SAVER_PRINCIPAL_CLASS) SCREENSAVER_GLVIEW=$(SCREEN_SAVER_PRINCIPAL_CLASS)_GLView
+   ```
+
+   Keep these definitions on **Saver** so the desktop target continues to compile normally. If you use the Screen Saver target template, set its `INFOPLIST_KEY_NSPrincipalClass` to `$(SCREEN_SAVER_PRINCIPAL_CLASS)` or clear it so the copied plist supplies the value. After building, check that `NSPrincipalClass` in the bundle contains the expanded class name. [Xcode target setup](https://developer.apple.com/documentation/xcode/configuring-a-new-target-in-your-project/) and [build configuration files](https://developer.apple.com/documentation/xcode/adding-a-build-configuration-file-to-your-project).
+
+### 3. Share the project code and dependencies
+
+1. In the File inspector's **Target Membership**, add `ofApp.cpp` and supporting sketch sources to **Saver**. Keep `main.cpp` in the desktop target, including its `ofCreateWindow` and `ofRunApp` calls. With a synchronized `src/` folder, add a Saver membership exception for `main.cpp`. Confirm in **Saver → Build Phases → Compile Sources**.
+2. Add the addon's [`src/`](src) directory to the project as a source reference. Include `ofxScreenSaver.mm`, `ofxScreenSaverGLView.mm`, `ofxScreenSaverWindow.mm`, and `ofxScreenSaverParameters.mm` in **Saver → Compile Sources**. Add the addon `src/` directory and the directory containing `ofApp.h` to Saver's **Header Search Paths**. The host includes `ofApp.h` to construct the sketch.
+3. Inherit the same openFrameworks configuration the desktop target uses. In **Project → Info → Configurations**, either base Saver on that configuration or use a Saver `.xcconfig` that includes it. Carry over the C++ dialect, header paths, openFrameworks archive for the matching configuration, and linked libraries your sketch uses. Add **ScreenSaver.framework** in **Saver → Build Phases → Link Binary With Libraries**.
+4. For each sketch addon, add its needed sources and headers to Saver and carry over the library or framework it links. Use `addons.make` as the dependency list, then verify the files and links in the Saver target. Keep desktop-specific dependencies in the desktop target. [Xcode build phases](https://developer.apple.com/documentation/xcode/customizing-the-build-phases-of-a-target).
+
+### 4. Adapt the sketch to the saver host
+
+Keep the existing creative code in `ofApp`. Change its base class in `ofApp.h` by building a saver-specific alias. This example starts with the Options sheet disabled. Enable it after wiring the panel in step 6.
+
+```cpp
+#include "ofMain.h"
+
+#ifdef OF_SCREEN_SAVER
+#include "ofxScreenSaverApp.h"
+using SketchAppBase = ofxScreenSaverApp;
+#else
+using SketchAppBase = ofBaseApp;
+#endif
+
+class ofApp : public SketchAppBase {
+public:
+    void setup() override;
+    void update() override;
+    void draw() override;
+
+#ifdef OF_SCREEN_SAVER
+    void supplyWindowSettings(ofxScreenSaverWindowSettings & settings, bool isPreview) override;
+    bool hasConfigureSheet() override { return false; }
+#endif
+};
+```
+
+In `ofApp.cpp`, match the OpenGL version from the existing desktop entry point. This example assumes the original sketch requests OpenGL 3.2. Choose 2.1 for a sketch that uses the compatibility renderer, or 4.1 if that is what the desktop sketch requests.
+
+```cpp
+#ifdef OF_SCREEN_SAVER
+void ofApp::supplyWindowSettings(ofxScreenSaverWindowSettings & settings, bool) {
+    settings.setGLVersion(3, 2);
+}
+#endif
+```
+
+- Keep shader, texture, and FBO initialization in `setup()`. Use `ofGetWidth()` and `ofGetHeight()` for the active framebuffer and rebuild size-dependent buffers in `windowResized()`.
+- Move desktop-only controls, input-driven workflows, and device setup behind a desktop build guard when the animation can run independently. For example, substitute bundled footage for a live video input during the first saver build.
+- Keep GL resources and mutable simulation state on `ofApp`. The host can instantiate one sketch per display. Stop sketch-owned threads and release resources in `exit()`, which runs with that view's context current.
+
+### 5. Package the assets, build, and install
+
+1. Add `bin/data` to **Saver → Copy Bundle Resources** as a single folder reference called `data`. Keep shaders, textures, fonts, and settings in their original relative locations inside it. The bundle should contain `Contents/Resources/data/`. Keep loading assets with relative paths such as `image.load("images/particle.png")`. The addon sets the openFrameworks data path for saver callbacks.
+2. Select the **Saver** scheme and choose **Product → Build**. Use **Product → Scheme → Manage Schemes** to find or create the scheme if needed. Right-click the `.saver` under **Products**, choose **Show in Finder**, and use **Show Package Contents** to check that `Contents/Info.plist`, `Contents/MacOS/<executable>`, and `Contents/Resources/data/` are present.
+3. Double-click the `.saver` in Finder and install it for your user. In **System Settings → Screen Saver**, find it under **Other**, select it, and try Preview. Dismiss and reopen Preview, then test one real idle activation and dismissal. With all displays enabled, test mixed display resolutions if available. [Apple’s Screen Saver guide](https://support.apple.com/guide/mac-help/mchlp1227/mac).
+
+### 6. Add the XIB Options sheet
+
+1. Copy [`example/ConfigureSheet.xib`](example/ConfigureSheet.xib) into the project. Add it to **Saver → Copy Bundle Resources** so Xcode compiles it to `Contents/Resources/ConfigureSheet.nib`. Remove the `hasConfigureSheet()` override from step 4 or return `true` from it.
+2. Keep the panel, OK and Cancel connections described below. Replace the sample controls with the settings your sketch exposes. In `ofApp.h`, declare `setupParameters()` and `reloadSSaverSettings()` as saver-only overrides. In `ofApp.cpp`, include `ofxScreenSaverParameters.h` inside the `OF_SCREEN_SAVER` guard and implement both methods using the example below.
+3. Rebuild and reinstall. Open **Options**, save a change, and reopen the panel to check that it persisted. Change it again and click **Cancel** to test that the saved value is restored. Restart the saver to verify that it reads the same value during setup.
+
+## Options and sketch hooks
+
+The same bindings apply when you edit the XIB in the standalone example or the OF_uricat template.
+
+- In Interface Builder, keep File's Owner as `SCREENSAVER_MAIN_CLASS`. The addon supplies the actual saver view when it loads the nib, so the XIB works with different principal class names. Connect the `NSPanel` to `configSheet` and the **OK** and **Cancel** buttons to `okClick:` and `cancelClick:`.
+- Connect **Show on all displays** to `multiMonitorButton` or a high-resolution checkbox to `retinaButton`. Both switches are optional. `OF_SAVER_ALL_DISPLAYS=1` and `OF_SAVER_RETINA=1` set the initial values before a preference is saved. A System Settings preview renders on its host display regardless of the all-displays switch.
+- Assign each sketch control a unique **control tag** from 1 through 999. In `setupParameters()`, register the tag, a stable preference key, and a typed default with `ADD_SSAVER_PARAM`. Sliders use integer or floating-point defaults. Checkboxes use Boolean defaults. Integer pop-ups use menu item indices by default. To store stable numeric values, give **every menu item** a distinct positive tag and register one of those tags as the default.
+- Read values with `GET_SSAVER_PARAM("key").get<T>()`. Saved values are available during `setup()`. Override `reloadSSaverSettings()` to apply settings after setup and after **OK**. The addon calls it with the sketch's GL context current. Opening Options can call `setupParameters()` before rendering starts, so register values there and allocate GL resources in `setup()`.
+- Options use `ScreenSaverDefaults` with the bundle ID as the preference domain. Existing savers can keep an older domain with the `BUNDLE_IDENTIFIER` build definition. **Cancel** discards edits. New sessions read saved preferences on start.
+
+For example, give a speed slider **control tag** `1` and a range of 50 to 200. Add a `float speed = 1.0f;` member to `ofApp`, and use it in the animation update.
+
+```cpp
+#ifdef OF_SCREEN_SAVER
+void ofApp::setupParameters() {
+    ADD_SSAVER_PARAM("SpeedPercent", 1, 100);
+}
+
+void ofApp::reloadSSaverSettings() {
+    speed = GET_SSAVER_PARAM("SpeedPercent").get<int>() / 100.0f;
+}
+#endif
+```
+
+Override `hasConfigureSheet()` to disable the sheet for a sketch that ships the resource. Override `supplyWindowSettings()` to request a GL profile or framebuffer format. Use `windowResized()` for dimensions in framebuffer pixels and `exit()` for sketch-owned resource cleanup. On stop or detachment, the addon runs teardown with the view's context current before releasing it.
+
+Anemona2 uses the same XIB conventions. Its RemoteUI import is a separate work in progress.
+
+## Common build and install checks
+
+| Symptom | Check |
+| --- | --- |
+| `ofApp.h` or `ofxScreenSaverApp.h` is missing | Check the sketch and addon header paths on the Saver target. |
+| Undefined symbols from openFrameworks or an addon | Check the Saver target's sources, linked libraries and frameworks, and the architectures of the libraries. |
+| The saver appears in System Settings and its preview is black | Inspect the built bundle's `NSPrincipalClass`, then check the GL version and the resource paths for assets and shaders. |
+| The Options button is absent | Check that the compiled `ConfigureSheet.nib` is at the root of `Contents/Resources` and that `hasConfigureSheet()` returns `true`. |
+| Testing a rebuild still shows the previous version | Close System Settings after reinstalling. If the old code remains loaded, quit the stale `legacyScreenSaver` process in Activity Monitor and reopen System Settings. |
+
+## Distribution
+
+Use an ad-hoc signature for development. For external distribution, use Developer ID signing and notarization. A universal build requires both `arm64` and `x86_64` in openFrameworks and any linked libraries. Exercise Options, preview, idle activation and dismissal, and more than one physical display before distributing.
+
+The addon is available under the [MIT License](https://opensource.org/license/mit).

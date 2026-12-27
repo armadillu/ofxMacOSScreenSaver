@@ -18,8 +18,6 @@ typedef void* id;
 #endif
 
 class ofBaseApp;
-
-class ofBaseApp;
 class ofCoreEvents;
 class ofPath;
 class of3dGraphics;
@@ -63,41 +61,48 @@ public:
 
 	static void exitApp();
 	
-	void setup(const ofGLWindowSettings & settings);
+	void setup(const ofGLWindowSettings & settings) override;
 	void setup(const ofxScreenSaverWindowSettings & settings, id ssView);
 
-	void update();
-	void draw();
+	void update() override;
+	void draw() override;
 
-	void close();
+	void close() override;
+	void makeCurrent() override;
+	void setWindowShouldClose() override { closeRequested = true; }
+	bool getWindowShouldClose() override { return closeRequested; }
 
-	void enableSetupScreen();
-	void disableSetupScreen();
+	void enableSetupScreen() override;
+	void disableSetupScreen() override;
 
-	glm::vec2 getWindowPosition();
-	glm::vec2 getWindowSize();
-	glm::vec2 getScreenSize();
+	glm::vec2 getWindowPosition() override;
+	glm::vec2 getWindowSize() override;
+	glm::vec2 getScreenSize() override;
 
-	int getWidth();
-	int getHeight();
+	int getWidth() override;
+	int getHeight() override;
 
 	float getUiScale(){return pixelScreenCoordScale;} //retina : 2;  !retina : 1
 
-	void setVerticalSync(bool enabled);
+	void setVerticalSync(bool enabled) override;
 
-	ofCoreEvents & events();
-	std::shared_ptr<ofBaseRenderer> & renderer();
+	ofCoreEvents & events() override;
+	std::shared_ptr<ofBaseRenderer> & renderer() override;
 
 	id getGlView();
 
 private:
 
-	int width, height;
+	void updateDrawableSize();
+
+	int width = 0;
+	int height = 0;
 	bool bEnableSetupScreen = true;
 
 	float pixelScreenCoordScale = 1;
-	id glView = nil;
-	ofBaseApp *	ofAppPtr;
+	id glView = nullptr;
+	bool highResolution = false;
+	bool closeRequested = false;
 
 	std::unique_ptr<ofCoreEvents> coreEvents;
 	std::shared_ptr<ofBaseRenderer> currentRenderer;

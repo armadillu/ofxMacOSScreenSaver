@@ -21,22 +21,10 @@
 
 
 ofxScreenSaverWindow::ofxScreenSaverWindow()
-:coreEvents(new ofCoreEvents){
-	ofLogNotice("ofxScreenSaverWindow") << "ofxScreenSaverWindow()";
-	ofAppPtr = nullptr;
-	currentRenderer = std::make_shared<ofGLRenderer>(this);
-	width = 0;
-	height = 0;
+: coreEvents(std::make_unique<ofCoreEvents>()) {}
 
-}
-
-ofxScreenSaverWindow::~ofxScreenSaverWindow(){
-	ofLogNotice("ofxScreenSaverWindow") << "~ofxScreenSaverWindow()";
-	if(glView) {
-		[NSOpenGLContext clearCurrentContext];
-		[glView removeFromSuperview];
-		glView = nil;
-	}
+ofxScreenSaverWindow::~ofxScreenSaverWindow() {
+	close();
 }
 
 id ofxScreenSaverWindow::getGlView(){
@@ -45,12 +33,7 @@ id ofxScreenSaverWindow::getGlView(){
 
 
 void ofxScreenSaverWindow::setup(const ofGLWindowSettings & settings){
-	const ofxScreenSaverWindowSettings * glSettings = dynamic_cast<const ofxScreenSaverWindowSettings*>(&settings);
-	if(glSettings){
-		setup(*glSettings);
-	}else{
-		setup(ofxScreenSaverWindowSettings(settings));
-	}
+	ofLogError("ofxMacOSScreenSaver") << "Saver windows require a ScreenSaverView";
 }
 
 void ofxScreenSaverWindow::setup(const ofxScreenSaverWindowSettings & settings, id ssView){
@@ -77,11 +60,13 @@ void ofxScreenSaverWindow::setup(const ofxScreenSaverWindowSettings & settings, 
 	attribs.push_back(NSOpenGLPFAAccelerated);
 	attribs.push_back(NSOpenGLPFAClosestPolicy);
 	attribs.push_back(NSOpenGLPFADoubleBuffer);
-	attribs.push_back(NSOpenGLPFASampleBuffers);
-	attribs.push_back(settings.numSamples > 0 ? 1 : 0);
-	attribs.push_back(NSOpenGLPFASamples);
-	attribs.push_back(settings.numSamples);
-	attribs.push_back(NSOpenGLPFAMultisample);
+	if (settings.numSamples > 0) {
+		attribs.push_back(NSOpenGLPFASampleBuffers);
+		attribs.push_back(1);
+		attribs.push_back(NSOpenGLPFASamples);
+		attribs.push_back(settings.numSamples);
+		attribs.push_back(NSOpenGLPFAMultisample);
+	}
 	attribs.push_back(NSOpenGLPFANoRecovery);
 	attribs.push_back(NSOpenGLPFADepthSize);
 	attribs.push_back(settings.depthBits);
@@ -97,45 +82,40 @@ void ofxScreenSaverWindow::setup(const ofxScreenSaverWindowSettings & settings, 
 		return;
 	}
 
-	glView = [[SCREENSAVER_GLVIEW alloc] initWithFrame: NSZeroRect pixelFormat:pixelFormat];
-
-	ScreenSaverView * ssView_ = (ScreenSaverView *)ssView;
-	[ssView_ addSubview: glView];
-	[glView setFrame:NSMakeRect(0, 0, ssView_.frame.size.width, ssView_.frame.size.height)];
-
-	[ssView_ lockFocus];
-	[[glView openGLContext] makeCurrentContext];
-
-	if(settings.retina){
-		float deviceFactor = [[ssView_ window] backingScaleFactor];
-		pixelScreenCoordScale = deviceFactor;
-		[glView setWantsBestResolutionOpenGLSurface: YES];
-	}else{
-		pixelScreenCoordScale = 1.0f;
-		[glView setWantsBestResolutionOpenGLSurface: NO];
+	ScreenSaverView * saver = (ScreenSaverView *)ssView;
+	NSOpenGLView * drawable = [[SCREENSAVER_GLVIEW alloc] initWithFrame:saver.bounds pixelFormat:pixelFormat];
+	if (!drawable.openGLContext) {
+		ofLogError("ofxMacOSScreenSaver") << "Could not create the OpenGL context";
+		return;
 	}
 
-	if(settings.glVersionMajor >= 3){
-		currentRenderer = std::make_shared<ofGLProgrammableRenderer>(this);
-	}else{
-		currentRenderer = std::make_shared<ofGLRenderer>(this);
+	glView = drawable;
+	highResolution = settings.retina;
+	drawable.wantsBestResolutionOpenGLSurface = highResolution;
+	drawable.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+	[saver addSubview:drawable];
+	// AppKit drives the saver timer, so NSOpenGLView's drawRect may never run.
+	[drawable.openGLContext setView:drawable];
+	[drawable.openGLContext update];
+	makeCurrent();
+	updateDrawableSize();
+
+	glewExperimental = GL_TRUE;
+	const GLenum result = glewInit();
+	if (result != GLEW_OK) {
+		ofLogError("ofxMacOSScreenSaver") << "glewInit: " << glewGetErrorString(result);
+		close();
+		return;
 	}
 
-	static bool inited = false;
-	if(!inited){
-		glewExperimental = GL_TRUE;
-		GLenum err = glewInit();
-		if (GLEW_OK != err){
-			ofLogError("ofAppRunner") << "couldn't init GLEW: " << glewGetErrorString(err);
-			return;
-		}
-		inited = true;
-	}
-
-	if(settings.glVersionMajor >= 3){
-		static_cast<ofGLProgrammableRenderer*>(currentRenderer.get())->setup(settings.glVersionMajor,settings.glVersionMinor);
-	}else{
-		static_cast<ofGLRenderer*>(currentRenderer.get())->setup();
+	if (settings.glVersionMajor >= 3) {
+		auto renderer = std::make_shared<ofGLProgrammableRenderer>(this);
+		renderer->setup(settings.glVersionMajor, settings.glVersionMinor);
+		currentRenderer = renderer;
+	} else {
+		auto renderer = std::make_shared<ofGLRenderer>(this);
+		renderer->setup();
+		currentRenderer = renderer;
 	}
 
 	ofLogNotice("ofxScreenSaverWindow") << "GL Version: " << glGetString(GL_VERSION);
@@ -150,42 +130,52 @@ void ofxScreenSaverWindow::setVerticalSync(bool enabled){
 }
 
 
-void ofxScreenSaverWindow::close(){
-
-	if(glView) {
-
-		currentRenderer.reset(); //delete OF gl context
-
-		[[glView openGLContext] makeCurrentContext];
-		[NSOpenGLContext clearCurrentContext];
-		[glView removeFromSuperview];
-		glView = nil;
-	}
+void ofxScreenSaverWindow::makeCurrent() {
+	[[glView openGLContext] makeCurrentContext];
 }
 
+void ofxScreenSaverWindow::close() {
+	NSOpenGLView * drawable = glView;
+	if (!drawable) return;
+	NSOpenGLContext * previous = [NSOpenGLContext currentContext];
+	makeCurrent();
+	currentRenderer.reset();
+	[drawable.openGLContext clearDrawable];
+	[drawable removeFromSuperview];
+	glView = nil;
+	if (previous && previous != drawable.openGLContext) [previous makeCurrentContext];
+	else [NSOpenGLContext clearCurrentContext];
+}
 
-void ofxScreenSaverWindow::update(){
+void ofxScreenSaverWindow::updateDrawableSize() {
+	NSOpenGLView * drawable = glView;
+	const NSSize points = drawable.bounds.size;
+	const NSSize pixels = highResolution ? [drawable convertRectToBacking:drawable.bounds].size : points;
+	pixelScreenCoordScale = highResolution ? drawable.window.backingScaleFactor : 1;
+	const int nextWidth = pixels.width;
+	const int nextHeight = pixels.height;
+	if (nextWidth == width && nextHeight == height) return;
+	width = nextWidth;
+	height = nextHeight;
+	[drawable.openGLContext update];
+	if (currentRenderer) coreEvents->notifyWindowResized(width, height);
+}
+
+void ofxScreenSaverWindow::update() {
+	updateDrawableSize();
 	events().notifyUpdate();
 }
 
-
-void ofxScreenSaverWindow::draw(){
-
-	[[glView openGLContext] makeCurrentContext];
+void ofxScreenSaverWindow::draw() {
 	currentRenderer->startRender();
-	if( bEnableSetupScreen ) currentRenderer->setupScreen();
-
+	if (bEnableSetupScreen) currentRenderer->setupScreen();
 	events().notifyDraw();
-
-	[[glView openGLContext] flushBuffer];
-
 	currentRenderer->finishRender();
+	[[glView openGLContext] flushBuffer];
 }
 
-
 void ofxScreenSaverWindow::exitApp(){
-	ofLogNotice("ofxScreenSaverWindow") << "terminating ofxScreenSaverWindow based app!";
-	OF_EXIT_APP(0);
+	ofExit();
 }
 
 
