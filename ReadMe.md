@@ -91,10 +91,12 @@ void ofApp::supplyWindowSettings(ofxScreenSaverWindowSettings & settings, bool) 
 - Keep shader, texture, and FBO initialization in `setup()`. Use `ofGetWidth()` and `ofGetHeight()` for the active framebuffer and rebuild size-dependent buffers in `windowResized()`.
 - Move desktop-only controls, input-driven workflows, and device setup behind a desktop build guard when the animation can run independently. For example, substitute bundled footage for a live video input during the first saver build.
 - Keep GL resources and mutable simulation state on `ofApp`. The host can instantiate one sketch per display. Stop sketch-owned threads and release resources in `exit()`, which runs with that view's context current.
+- If the desktop `ofApp` assumes a GLFW window, initializes GUI backends, or starts services like RemoteUI, give Saver its own small `Saver/ofApp.h` and `Saver/ofApp.cpp`. Put that directory before the desktop `src/` in Saver's header search paths. Compile only the saver entry class plus the shared renderer and simulation in Saver. Keep the desktop `ofApp` and `main.cpp` in the desktop target. If shared sources use ofxTimeMeasurements only for timing macros, include `ofxTimeMeasurementsMacros.h` in the Saver build and define `TIME_MEASUREMENTS_DISABLED` to leave the profiler UI out of the bundle.
+- For an instanced renderer that uses newer OpenGL features, start with a 4.1 core context (`settings.setGLVersion(4, 1)`) and conservative multisampling (`settings.numSamples = 0`). The addon explicitly attaches the context to its drawable before the timer drives OpenGL. With multiple displays, each view runs a separate simulation and allocates its own render targets. Set `OF_SAVER_RETINA=0` for one pixel per point while tuning a costly scene.
 
 ### 5. Package the assets, build, and install
 
-1. Add `bin/data` to **Saver → Copy Bundle Resources** as a single folder reference called `data`. Keep shaders, textures, fonts, and settings in their original relative locations inside it. The bundle should contain `Contents/Resources/data/`. Keep loading assets with relative paths such as `image.load("images/particle.png")`. The addon sets the openFrameworks data path for saver callbacks.
+1. Add `bin/data` to **Saver → Copy Bundle Resources** as a single folder reference called `data`. Keep shaders, textures, fonts, and settings in their original relative locations inside it. The bundle should contain `Contents/Resources/data/`. Keep loading assets with relative paths such as `image.load("images/particle.png")`. The addon sets the openFrameworks data path for saver callbacks. If the renderer only needs a subset of the desktop assets, add a **Copy Files** phase with destination **Resources** and subpath `data`, then add the relevant folder references. For example, a `shaders` folder reference becomes `Contents/Resources/data/shaders`.
 2. Select the **Saver** scheme and choose **Product → Build**. Use **Product → Scheme → Manage Schemes** to find or create the scheme if needed. Right-click the `.saver` under **Products**, choose **Show in Finder**, and use **Show Package Contents** to check that `Contents/Info.plist`, `Contents/MacOS/<executable>`, and `Contents/Resources/data/` are present.
 3. Double-click the `.saver` in Finder and install it for your user. In **System Settings → Screen Saver**, find it under **Other**, select it, and try Preview. Dismiss and reopen Preview, then test one real idle activation and dismissal. With all displays enabled, test mixed display resolutions if available. [Apple’s Screen Saver guide](https://support.apple.com/guide/mac-help/mchlp1227/mac).
 
@@ -111,8 +113,9 @@ The same bindings apply when you edit the XIB in the standalone example or the O
 - In Interface Builder, keep File's Owner as `SCREENSAVER_MAIN_CLASS`. The addon supplies the actual saver view when it loads the nib, so the XIB works with different principal class names. Connect the `NSPanel` to `configSheet` and the **OK** and **Cancel** buttons to `okClick:` and `cancelClick:`.
 - Connect **Show on all displays** to `multiMonitorButton` or a high-resolution checkbox to `retinaButton`. Both switches are optional. `OF_SAVER_ALL_DISPLAYS=1` and `OF_SAVER_RETINA=1` set the initial values before a preference is saved. A System Settings preview renders on its host display regardless of the all-displays switch.
 - Assign each sketch control a unique **control tag** from 1 through 999. In `setupParameters()`, register the tag, a stable preference key, and a typed default with `ADD_SSAVER_PARAM`. Sliders use integer or floating-point defaults. Checkboxes use Boolean defaults. Integer pop-ups use menu item indices by default. To store stable numeric values, give **every menu item** a distinct positive tag and register one of those tags as the default.
+- For menus populated from disk, register a `std::string` default and set every menu item's `representedObject` to its stable string ID. The addon matches the saved string to that ID. The title can change independently. A string parameter on an `NSTextField` preserves empty input, which can represent an optional override.
 - Read values with `GET_SSAVER_PARAM("key").get<T>()`. Saved values are available during `setup()`. Override `reloadSSaverSettings()` to apply settings after setup and after **OK**. The addon calls it with the sketch's GL context current. Opening Options can call `setupParameters()` before rendering starts, so register values there and allocate GL resources in `setup()`.
-- Options use `ScreenSaverDefaults` with the bundle ID as the preference domain. Existing savers can keep an older domain with the `BUNDLE_IDENTIFIER` build definition. **Cancel** discards edits. New sessions read saved preferences on start.
+- Options use `ScreenSaverDefaults` with the bundle ID as the preference domain. Existing savers can keep an older domain with the `BUNDLE_IDENTIFIER` build definition. **Cancel** discards edits. Opening Options and starting the saver refresh preferences from disk so a reused macOS host picks up changes saved by another process.
 
 For example, give a speed slider **control tag** `1` and a range of 50 to 200. Add a `float speed = 1.0f;` member to `ofApp`, and use it in the animation update.
 
@@ -130,7 +133,36 @@ void ofApp::reloadSSaverSettings() {
 
 Override `hasConfigureSheet()` to disable the sheet for a sketch that ships the resource. Override `supplyWindowSettings()` to request a GL profile or framebuffer format. Use `windowResized()` for dimensions in framebuffer pixels and `exit()` for sketch-owned resource cleanup. On stop or detachment, the addon runs teardown with the view's context current before releasing it.
 
+### Numeric fields and presets
+
+An integer `NSTextField` can use the same control-tag binding as a slider. Give the field a `NumberFormatter` with integer input and a minimum and maximum. **OK** ends the current edit before reading the controls. Clamp saved values again in `reloadSSaverSettings()` since they can come from an older build or another process.
+
+To combine presets with editable values, register the preset pop-up and each numeric field under separate keys. In the pop-up's action, fill in the fields for the chosen preset. A user can then edit a field before saving. Keep the action limited to updating the controls and leave persistence to **OK**. When the sheet reopens, the addon restores each saved field without running the preset action. In the sketch, apply the preset first and then the saved overrides.
+
+SilverCurrent uses a bundle-specific `NSPopUpButton` subclass in `Projects/SilverCurrent/Saver/PresetMenu.mm`. The XIB connects its numeric outlets. The subclass installs its target and action in `awakeFromNib`, which also sets the field formatters.
+
 Anemona2 uses the same XIB conventions. Its RemoteUI import is a separate work in progress.
+
+## Verify rendered frames
+
+A loaded shader, a running timer, and an existing `NSOpenGLView` can all coexist with a black preview if the context has no drawable attached. The [drawable smoke test](example/tests/drawable_smoke.m) reads pixels from two AppKit preview windows and checks rendering after resizing, hiding, stopping, and restarting a view. Run it from the addon root in a logged-in display session. The sample has a colored background, so it should produce a nonblack sample immediately.
+
+```sh
+xcodebuild -project example/ScreenSaverOF.xcodeproj -scheme ScreenSaverOF \
+  -configuration Release -derivedDataPath ./Build/DrawableCheck \
+  SAVER_GL_MAJOR=4 SAVER_GL_MINOR=1 ONLY_ACTIVE_ARCH=YES build
+xcrun clang -fobjc-arc -Wno-deprecated-declarations -framework AppKit \
+  -framework ScreenSaver -framework OpenGL example/tests/drawable_smoke.m -o /tmp/of-saver-drawable-smoke
+/tmp/of-saver-drawable-smoke "$PWD/Build/DrawableCheck/Build/Products/Release/ScreenSaverOF.saver"
+```
+
+For a custom sketch that deliberately starts black, adapt the pixel check to sample visibly rendered content. Also test System Settings Preview and an idle activation, especially on more than one physical display.
+
+### Dismissal on macOS Sonoma and later
+
+The legacy host can keep a saver view alive after dismissal and omit its normal stop callback. For full-screen runs, the addon also listens for macOS's distributed `com.apple.screensaver.willstop` notification and stops the timer and releases the sketch and GL resources when it arrives. A hidden or ordered-out view releases its sketch on the next frame callback and checks for visibility at a reduced rate. Ordinary previews retain their own lifecycle. [Apple Developer Forums report](https://developer.apple.com/forums/thread/738547) and [dismissal notification behavior](https://wadetregaskis.com/how-to-make-a-macos-screen-saver/#stopping).
+
+To verify a live install, dismiss the saver and check that CPU falls in Activity Monitor, then activate and dismiss it again. macOS may keep an idle `legacyScreenSaver` process available for later runs.
 
 ## Common build and install checks
 
@@ -138,7 +170,7 @@ Anemona2 uses the same XIB conventions. Its RemoteUI import is a separate work i
 | --- | --- |
 | `ofApp.h` or `ofxScreenSaverApp.h` is missing | Check the sketch and addon header paths on the Saver target. |
 | Undefined symbols from openFrameworks or an addon | Check the Saver target's sources, linked libraries and frameworks, and the architectures of the libraries. |
-| The saver appears in System Settings and its preview is black | Inspect the built bundle's `NSPrincipalClass`, then check the GL version and the resource paths for assets and shaders. |
+| The saver appears in System Settings and its preview is black | Check `NSPrincipalClass`, the GL profile, and the resource paths. Run the drawable smoke test to catch an incomplete default framebuffer even when shader compilation succeeds. |
 | The Options button is absent | Check that the compiled `ConfigureSheet.nib` is at the root of `Contents/Resources` and that `hasConfigureSheet()` returns `true`. |
 | Testing a rebuild still shows the previous version | Close System Settings after reinstalling. If the old code remains loaded, quit the stale `legacyScreenSaver` process in Activity Monitor and reopen System Settings. |
 

@@ -28,6 +28,8 @@ namespace {
 
 NSString * const multiScreenKey = @"MultiScreen";
 NSString * const retinaKey = @"wantsRetina";
+NSString * const saverWillStopNotification = @"com.apple.screensaver.willstop";
+constexpr NSTimeInterval inactiveInterval = 0.25;
 
 void initializeOpenFrameworks() {
 	static const bool initialized = [] {
@@ -148,7 +150,20 @@ bool usesItemTags(NSPopUpButton * menu) {
 		if (control == controls.end()) continue;
 		NSControl * widget = control->second;
 		auto & value = param->parameter[SSP_JSON_VALUE_KEY];
-		if ([widget isKindOfClass:NSPopUpButton.class] && value.is_number_integer()) {
+		if (value.is_string()) {
+			NSString * text = @(value.get_ref<const std::string &>().c_str());
+			if ([widget isKindOfClass:NSPopUpButton.class]) {
+				NSPopUpButton * menu = (NSPopUpButton *)widget;
+				NSInteger index = [menu.menu indexOfItemWithRepresentedObject:text];
+				if (index < 0) {
+					NSString * fallback = @(param->defaultValue.get_ref<const std::string &>().c_str());
+					index = [menu.menu indexOfItemWithRepresentedObject:fallback];
+				}
+				[menu selectItemAtIndex:index < 0 && menu.numberOfItems ? 0 : index];
+			} else {
+				widget.stringValue = text;
+			}
+		} else if ([widget isKindOfClass:NSPopUpButton.class] && value.is_number_integer()) {
 			NSPopUpButton * menu = (NSPopUpButton *)widget;
 			const NSInteger selected = value.get<int>();
 			const NSInteger index = usesItemTags(menu) ? [menu indexOfItemWithTag:selected] : selected;
@@ -172,7 +187,11 @@ bool usesItemTags(NSPopUpButton * menu) {
 		if (control == controls.end()) continue;
 		NSControl * widget = control->second;
 		auto & value = param->parameter[SSP_JSON_VALUE_KEY];
-		if ([widget isKindOfClass:NSPopUpButton.class] && value.is_number_integer()) {
+		if (value.is_string()) {
+			id text = [widget isKindOfClass:NSPopUpButton.class]
+				? ((NSPopUpButton *)widget).selectedItem.representedObject : widget.stringValue;
+			if ([text isKindOfClass:NSString.class]) value = [(NSString *)text UTF8String];
+		} else if ([widget isKindOfClass:NSPopUpButton.class] && value.is_number_integer()) {
 			NSPopUpButton * menu = (NSPopUpButton *)widget;
 			if (menu.selectedItem) {
 				value = (int)(usesItemTags(menu) ? menu.selectedTag : menu.indexOfSelectedItem);
@@ -189,6 +208,8 @@ bool usesItemTags(NSPopUpButton * menu) {
 
 - (void)loadSettings {
 	ScreenSaverDefaults * defaults = [self getDefaults];
+	// macOS can reuse a full-screen host after another process saves Options.
+	[defaults synchronize];
 	bUseMultiScreen = [defaults objectForKey:multiScreenKey] ? [defaults boolForKey:multiScreenKey] : OF_SAVER_ALL_DISPLAYS;
 	wantsRetina = [defaults objectForKey:retinaKey] ? [defaults boolForKey:retinaKey] : OF_SAVER_RETINA;
 	for (const auto & [name, param] : ofxScreenSaverParameters::get().getAllParams()) {
@@ -196,6 +217,10 @@ bool usesItemTags(NSPopUpButton * menu) {
 		id saved = [defaults objectForKey:key];
 		auto & value = param->parameter[SSP_JSON_VALUE_KEY];
 		value = param->defaultValue;
+		if (value.is_string()) {
+			if ([saved isKindOfClass:NSString.class]) value = [(NSString *)saved UTF8String];
+			continue;
+		}
 		if (![saved isKindOfClass:NSNumber.class]) continue;
 		if (value.is_boolean()) value = [defaults boolForKey:key] == YES;
 		else if (value.is_number_integer()) value = (int)[defaults integerForKey:key];
@@ -210,7 +235,8 @@ bool usesItemTags(NSPopUpButton * menu) {
 	for (const auto & [name, param] : ofxScreenSaverParameters::get().getAllParams()) {
 		NSString * key = @(name.c_str());
 		const auto & value = param->parameter[SSP_JSON_VALUE_KEY];
-		if (value.is_boolean()) [defaults setBool:value.get<bool>() forKey:key];
+		if (value.is_string()) [defaults setObject:@(value.get_ref<const std::string &>().c_str()) forKey:key];
+		else if (value.is_boolean()) [defaults setBool:value.get<bool>() forKey:key];
 		else if (value.is_number_integer()) [defaults setInteger:value.get<int>() forKey:key];
 		else if (value.is_number_float()) [defaults setDouble:value.get<double>() forKey:key];
 	}
@@ -245,6 +271,8 @@ bool usesItemTags(NSPopUpButton * menu) {
 }
 
 - (IBAction)okClick:(id)sender {
+	// Commit the active field editor, leaving the sheet open if validation fails.
+	if (![configSheet makeFirstResponder:nil]) return;
 	if (retinaButton) wantsRetina = retinaButton.state == NSControlStateValueOn;
 	if (multiMonitorButton) bUseMultiScreen = multiMonitorButton.state == NSControlStateValueOn;
 	[self moveGuiValuesToParams];
@@ -258,7 +286,7 @@ bool usesItemTags(NSPopUpButton * menu) {
 }
 
 - (BOOL)shouldRender {
-	if (!self.window) return NO;
+	if (!self.window.isVisible || self.window.isMiniaturized || self.isHiddenOrHasHiddenAncestor) return NO;
 	if (self.isPreview) return YES;
 	NSScreen * screen = self.window.screen;
 	NSNumber * displayID = screen.deviceDescription[@"NSScreenNumber"];
@@ -326,6 +354,13 @@ bool usesItemTags(NSPopUpButton * menu) {
 	app->reloadSSaverSettings();
 }
 
+- (void)saverWillStop:(NSNotification *)notification {
+	if (self.isAnimating) {
+		NSLog(@"ofxMacOSScreenSaver: stopping %@ after screen saver dismissal", moduleName(self.class));
+		[self stopAnimation];
+	}
+}
+
 - (void)startAnimation {
 	if (self.isAnimating) return;
 	NSBundle * bundle = [NSBundle bundleForClass:self.class];
@@ -333,6 +368,11 @@ bool usesItemTags(NSPopUpButton * menu) {
 	[self loadSettings];
 	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(settingsChanged:)
 		name:settingsNotification(self.class) object:nil];
+	if (!self.isPreview) {
+		// The legacy host can dismiss the saver without calling stopAnimation.
+		[NSDistributedNotificationCenter.defaultCenter addObserver:self selector:@selector(saverWillStop:)
+			name:saverWillStopNotification object:nil suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
+	}
 	setupFailed = NO;
 	self.animationTimeInterval = 1.0 / 60;
 	[self createSketch];
@@ -346,6 +386,7 @@ bool usesItemTags(NSPopUpButton * menu) {
 			[self destroySketch];
 			self.needsDisplay = YES;
 		}
+		if (self.animationTimeInterval != inactiveInterval) self.animationTimeInterval = inactiveInterval;
 		return;
 	}
 	[self createSketch];
@@ -359,6 +400,7 @@ bool usesItemTags(NSPopUpButton * menu) {
 }
 
 - (void)stopAnimation {
+	[NSDistributedNotificationCenter.defaultCenter removeObserver:self name:saverWillStopNotification object:nil];
 	[NSNotificationCenter.defaultCenter removeObserver:self name:settingsNotification(self.class) object:nil];
 	[super stopAnimation];
 	[self destroySketch];
@@ -375,6 +417,7 @@ bool usesItemTags(NSPopUpButton * menu) {
 }
 
 - (void)dealloc {
+	[NSDistributedNotificationCenter.defaultCenter removeObserver:self name:saverWillStopNotification object:nil];
 	[self destroySketch];
 }
 

@@ -39,6 +39,7 @@ public:
 			case nlohmann::detail::value_t::number_float: return "float";
 			case nlohmann::detail::value_t::number_integer: return "int";
 			case nlohmann::detail::value_t::boolean: return "bool";
+			case nlohmann::detail::value_t::string: return "string";
 			default: ofLogError("ofxScreenSaverParameters") << "getParameterType() unkonwn type!" << (int) t;
 		}
 		return "Unkonwn Type!";
@@ -56,8 +57,9 @@ public:
 		auto type = test["test"].type();
 		if (type != nlohmann::detail::value_t::number_float &&
 			type != nlohmann::detail::value_t::number_integer &&
-			type != nlohmann::detail::value_t::boolean){
-			ofLogError("ofxScreenSaverParameters") << "Can't add parameter! Type not supported! only int, float and bool are. " << (int)type ;
+			type != nlohmann::detail::value_t::boolean &&
+			type != nlohmann::detail::value_t::string){
+			ofLogError("ofxScreenSaverParameters") << "Can't add parameter! Type not supported! Expected int, float, bool or string. " << (int)type ;
 			return false;
 		}
 		if(it == paramsByID.end() && it2 == paramsByName.end()){
