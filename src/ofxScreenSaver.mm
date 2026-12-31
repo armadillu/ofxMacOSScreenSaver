@@ -342,10 +342,11 @@ bool usesItemTags(NSPopUpButton * menu) {
 }
 
 - (void)settingsChanged:(NSNotification *)notification {
-	const BOOL oldRetina = wantsRetina;
 	[self loadSettings];
 	if (!win) return;
-	if (wantsRetina != oldRetina) {
+	// The view that saved Options has already updated wantsRetina in okClick:.
+	NSOpenGLView * drawable = win->getGlView();
+	if (wantsRetina != drawable.wantsBestResolutionOpenGLSurface) {
 		[self destroySketch];
 		return;
 	}

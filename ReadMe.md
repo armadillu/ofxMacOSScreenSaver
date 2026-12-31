@@ -53,7 +53,7 @@ Build the Debug configuration too if you plan to build a Debug saver. A convenie
 
 ### 4. Adapt the sketch to the saver host
 
-Keep the existing creative code in `ofApp`. Change its base class in `ofApp.h` by building a saver-specific alias. This example starts with the Options sheet disabled. Enable it after wiring the panel in step 6.
+Keep the existing creative code in `ofApp`. Change its base class in `ofApp.h` by building a saver-specific alias. The host offers **Options** once you add the panel in step 6.
 
 ```cpp
 #include "ofMain.h"
@@ -73,7 +73,6 @@ public:
 
 #ifdef OF_SCREEN_SAVER
     void supplyWindowSettings(ofxScreenSaverWindowSettings & settings, bool isPreview) override;
-    bool hasConfigureSheet() override { return false; }
 #endif
 };
 ```
@@ -102,16 +101,29 @@ void ofApp::supplyWindowSettings(ofxScreenSaverWindowSettings & settings, bool) 
 
 ### 6. Add the XIB Options sheet
 
-1. Copy [`example/ConfigureSheet.xib`](example/ConfigureSheet.xib) into the project. Add it to **Saver → Copy Bundle Resources** so Xcode compiles it to `Contents/Resources/ConfigureSheet.nib`. Remove the `hasConfigureSheet()` override from step 4 or return `true` from it.
-2. Keep the panel, OK and Cancel connections described below. Replace the sample controls with the settings your sketch exposes. In `ofApp.h`, declare `setupParameters()` and `reloadSSaverSettings()` as saver-only overrides. In `ofApp.cpp`, include `ofxScreenSaverParameters.h` inside the `OF_SCREEN_SAVER` guard and implement both methods using the example below.
+1. Copy [`example/ConfigureSheet.xib`](example/ConfigureSheet.xib) into the project. Add it to **Saver → Copy Bundle Resources** so Xcode compiles it to `Contents/Resources/ConfigureSheet.nib`. If you override `hasConfigureSheet()`, return `true`.
+2. Keep both display switches, the panel and the OK and Cancel connections in every saver. Replace the sample **Animation speed** and **Image size** menus with your sketch controls. For custom controls, declare `setupParameters()` and `reloadSSaverSettings()` as saver-only overrides in `ofApp.h`. In `ofApp.cpp`, include `ofxScreenSaverParameters.h` inside the `OF_SCREEN_SAVER` guard and implement both methods using the example below.
 3. Rebuild and reinstall. Open **Options**, save a change, and reopen the panel to check that it persisted. Change it again and click **Cancel** to test that the saved value is restored. Restart the saver to verify that it reads the same value during setup.
 
 ## Options and sketch hooks
 
-The same bindings apply when you edit the XIB in the standalone example or the OF_uricat template.
+### Standard display controls
 
-- In Interface Builder, keep File's Owner as `SCREENSAVER_MAIN_CLASS`. The addon supplies the actual saver view when it loads the nib, so the XIB works with different principal class names. Connect the `NSPanel` to `configSheet` and the **OK** and **Cancel** buttons to `okClick:` and `cancelClick:`.
-- Connect **Show on all displays** to `multiMonitorButton` or a high-resolution checkbox to `retinaButton`. Both switches are optional. `OF_SAVER_ALL_DISPLAYS=1` and `OF_SAVER_RETINA=1` set the initial values before a preference is saved. A System Settings preview renders on its host display regardless of the all-displays switch.
+Every saver should offer these two checkboxes, even if it has no sketch-specific options. Edit [`example/ConfigureSheet.xib`](example/ConfigureSheet.xib) in the standalone example or `Projects/ScreenSaverOF/Saver/ConfigureSheet.xib` in OF_uricat. The [original ConfigureSheet.nib](example/data/ConfigureSheet.nib) shows the same outlet connections. The host loads the compiled XIB from the root of `Contents/Resources`.
+
+In Interface Builder, keep File's Owner as `SCREENSAVER_MAIN_CLASS`. Connect the `NSPanel` to `configSheet`, **OK** to `okClick:` and **Cancel** to `cancelClick:`. Connect both checkboxes to File's Owner as shown below.
+
+| Checkbox | Outlet | Tag | Preference key | Build default |
+| --- | --- | --- | --- | --- |
+| Show on all displays | `multiMonitorButton` | `1000` | `MultiScreen` | `OF_SAVER_ALL_DISPLAYS` |
+| Use high resolution on Retina displays | `retinaButton` | `1001` | `wantsRetina` | `OF_SAVER_RETINA` |
+
+The host reads and saves these switches through the outlets. Keep their tags outside the sketch range and leave them out of `ADD_SSAVER_PARAM`. Both build flags default to `0` unless defined by the target. Both examples enable Retina and start on the primary display only. Saved choices take precedence over the build flags.
+
+**Show on all displays** runs a separate sketch on each display macOS supplies. With it off, only the primary display animates. System Settings previews always render on their host display. **Use high resolution on Retina displays** renders at the display’s backing scale. Turn it off for one pixel per point. After **OK**, a running preview in the same process recreates its drawable on the next frame if the Retina setting changed.
+
+### Sketch controls
+
 - Assign each sketch control a unique **control tag** from 1 through 999. In `setupParameters()`, register the tag, a stable preference key, and a typed default with `ADD_SSAVER_PARAM`. Sliders use integer or floating-point defaults. Checkboxes use Boolean defaults. Integer pop-ups use menu item indices by default. To store stable numeric values, give **every menu item** a distinct positive tag and register one of those tags as the default.
 - For menus populated from disk, register a `std::string` default and set every menu item's `representedObject` to its stable string ID. The addon matches the saved string to that ID. The title can change independently. A string parameter on an `NSTextField` preserves empty input, which can represent an optional override.
 - Read values with `GET_SSAVER_PARAM("key").get<T>()`. Saved values are available during `setup()`. Override `reloadSSaverSettings()` to apply settings after setup and after **OK**. The addon calls it with the sketch's GL context current. Opening Options can call `setupParameters()` before rendering starts, so register values there and allocate GL resources in `setup()`.
@@ -139,7 +151,7 @@ An integer `NSTextField` can use the same control-tag binding as a slider. Give 
 
 To combine presets with editable values, register the preset pop-up and each numeric field under separate keys. In the pop-up's action, fill in the fields for the chosen preset. A user can then edit a field before saving. Keep the action limited to updating the controls and leave persistence to **OK**. When the sheet reopens, the addon restores each saved field without running the preset action. In the sketch, apply the preset first and then the saved overrides.
 
-SilverCurrent uses a bundle-specific `NSPopUpButton` subclass in `Projects/SilverCurrent/Saver/PresetMenu.mm`. The XIB connects its numeric outlets. The subclass installs its target and action in `awakeFromNib`, which also sets the field formatters.
+SilverCurrent uses a bundle-specific `NSPopUpButton` subclass in `Projects/SilverCurrent/Saver/PresetMenu.mm`. Choosing a preset resets the Sardines and Sharks sliders. The two display switches keep their settings across preset changes.
 
 Anemona2 uses the same XIB conventions. Its RemoteUI import is a separate work in progress.
 
